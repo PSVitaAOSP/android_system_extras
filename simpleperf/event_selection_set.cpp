@@ -40,7 +40,7 @@ bool IsBranchSamplingSupported() {
 }
 
 bool IsDwarfCallChainSamplingSupported() {
-  const EventType* type = FindEventTypeByName("cpu-cycles");
+  const EventType* type = FindEventTypeByName("cpu-clock");
   if (type == nullptr) {
     return false;
   }
