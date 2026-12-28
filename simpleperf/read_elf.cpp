@@ -428,13 +428,16 @@ ElfStatus ParseSymbolsFromEmbeddedElfFile(const std::string& filename, uint64_t 
 }
 
 template <class ELFT>
-ElfStatus ReadMinExecutableVirtualAddress(const llvm::object::ELFFile<ELFT>* elf, uint64_t* p_vaddr) {
+ElfStatus ReadMinExecutableVirtualAddress(const llvm::object::ELFFile<ELFT>* elf, uint64_t* p_vaddr,
+                                          uint64_t* file_offset) {
   bool has_vaddr = false;
   uint64_t min_addr = std::numeric_limits<uint64_t>::max();
+  uint64_t offset = 0;
   for (auto it = elf->program_header_begin(); it != elf->program_header_end(); ++it) {
     if ((it->p_type == llvm::ELF::PT_LOAD) && (it->p_flags & llvm::ELF::PF_X)) {
       if (it->p_vaddr < min_addr) {
         min_addr = it->p_vaddr;
+        offset = it->p_offset;
         has_vaddr = true;
       }
     }
@@ -443,12 +446,14 @@ ElfStatus ReadMinExecutableVirtualAddress(const llvm::object::ELFFile<ELFT>* elf
     return ElfStatus::FILE_MALFORMED;
   }
   *p_vaddr = min_addr;
+  *file_offset = offset;
   return ElfStatus::NO_ERROR;
 }
 
 ElfStatus ReadMinExecutableVirtualAddressFromElfFile(const std::string& filename,
                                                      const BuildId& expected_build_id,
-                                                     uint64_t* min_vaddr) {
+                                                     uint64_t* min_vaddr,
+                                                     uint64_t* file_offset_of_min_vaddr) {
   ElfStatus result = IsValidElfPath(filename);
   if (result != ElfStatus::NO_ERROR) {
     return result;
@@ -464,9 +469,9 @@ ElfStatus ReadMinExecutableVirtualAddressFromElfFile(const std::string& filename
   }
 
   if (auto elf = llvm::dyn_cast<llvm::object::ELF32LEObjectFile>(wrapper.obj)) {
-    return ReadMinExecutableVirtualAddress(elf->getELFFile(), min_vaddr);
+    return ReadMinExecutableVirtualAddress(elf->getELFFile(), min_vaddr, file_offset_of_min_vaddr);
   } else if (auto elf = llvm::dyn_cast<llvm::object::ELF64LEObjectFile>(wrapper.obj)) {
-    return ReadMinExecutableVirtualAddress(elf->getELFFile(), min_vaddr);
+    return ReadMinExecutableVirtualAddress(elf->getELFFile(), min_vaddr, file_offset_of_min_vaddr);
   } else {
     return ElfStatus::FILE_MALFORMED;
   }

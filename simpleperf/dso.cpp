@@ -151,6 +151,8 @@ Dso::Dso(DsoType type, const std::string& path, bool force_64bit)
       path_(path),
       debug_file_path_(path),
       min_vaddr_(std::numeric_limits<uint64_t>::max()),
+      file_offset_of_min_vaddr_(std::numeric_limits<uint64_t>::max()),
+      elf_min_vaddr_read_(false),
       is_loaded_(false),
       dump_id_(UINT_MAX),
       symbol_dump_id_(0) {
@@ -251,24 +253,39 @@ void Dso::AddUnknownSymbol(uint64_t vaddr_in_dso, const std::string& name) {
   unknown_symbols_.insert(std::make_pair(vaddr_in_dso, Symbol(name, vaddr_in_dso, 1)));
 }
 
+// An ELF file's own layout wins over a min_vaddr from a recording's file feature, which
+// carries no file offset.
 uint64_t Dso::MinVirtualAddress() {
-  if (min_vaddr_ == std::numeric_limits<uint64_t>::max()) {
-    min_vaddr_ = 0;
-    if (type_ == DSO_ELF_FILE) {
-      BuildId build_id = GetExpectedBuildId();
-
-      uint64_t addr;
-      ElfStatus result = ReadMinExecutableVirtualAddressFromElfFile(
-          GetDebugFilePath(), build_id, &addr);
-      if (result != ElfStatus::NO_ERROR) {
-        LOG(WARNING) << "failed to read min virtual address of "
-                     << GetDebugFilePath() << ": " << result;
-      } else {
-        min_vaddr_ = addr;
-      }
+  if (type_ == DSO_ELF_FILE && !elf_min_vaddr_read_) {
+    elf_min_vaddr_read_ = true;
+    uint64_t addr;
+    uint64_t offset;
+    ElfStatus result = ReadMinExecutableVirtualAddressFromElfFile(
+        GetDebugFilePath(), GetExpectedBuildId(), &addr, &offset);
+    if (result == ElfStatus::NO_ERROR) {
+      min_vaddr_ = addr;
+      file_offset_of_min_vaddr_ = offset;
+    } else if (min_vaddr_ == std::numeric_limits<uint64_t>::max()) {
+      LOG(WARNING) << "failed to read min virtual address of "
+                   << GetDebugFilePath() << ": " << result;
     }
   }
+  if (min_vaddr_ == std::numeric_limits<uint64_t>::max()) {
+    min_vaddr_ = 0;
+  }
   return min_vaddr_;
+}
+
+// A mapping starts at a page boundary: with an executable segment that does not (lld's
+// layout, p_offset 0x63c at p_vaddr 0x163c), ip - map_start + min_vaddr is off by the
+// segment's offset in its page. The mapping's file offset gives the address exactly. A
+// min_vaddr from a recording's file feature comes without the offset.
+uint64_t Dso::IpToVaddrInFile(uint64_t ip, uint64_t map_start, uint64_t map_pgoff) {
+  uint64_t min_vaddr = MinVirtualAddress();
+  if (file_offset_of_min_vaddr_ == std::numeric_limits<uint64_t>::max()) {
+    return ip - map_start + min_vaddr;
+  }
+  return ip - map_start + map_pgoff - file_offset_of_min_vaddr_ + min_vaddr;
 }
 
 static std::vector<Symbol> MergeSortedSymbols(const std::vector<Symbol>& s1,

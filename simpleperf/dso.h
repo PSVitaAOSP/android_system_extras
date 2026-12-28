@@ -133,6 +133,8 @@ class Dso {
   // Return the minimum virtual address in program header.
   uint64_t MinVirtualAddress();
   void SetMinVirtualAddress(uint64_t min_vaddr) { min_vaddr_ = min_vaddr; }
+  // The address in the file's virtual address space of ip in a mapping of it.
+  uint64_t IpToVaddrInFile(uint64_t ip, uint64_t map_start, uint64_t map_pgoff);
 
   const Symbol* FindSymbol(uint64_t vaddr_in_dso);
 
@@ -174,6 +176,9 @@ class Dso {
   // File name of the shared library, got by removing directories in path_.
   std::string file_name_;
   uint64_t min_vaddr_;
+  // The file offset of the segment at min_vaddr_, when read from the ELF file.
+  uint64_t file_offset_of_min_vaddr_;
+  bool elf_min_vaddr_read_;
   std::vector<Symbol> symbols_;
   // unknown symbols are like [libc.so+0x1234].
   std::unordered_map<uint64_t, Symbol> unknown_symbols_;

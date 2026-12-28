@@ -223,7 +223,7 @@ const Symbol* ThreadTree::FindSymbol(const MapEntry* map, uint64_t ip,
                                      uint64_t* pvaddr_in_file, Dso** pdso) {
   uint64_t vaddr_in_file;
   Dso* dso = map->dso;
-  vaddr_in_file = ip - map->start_addr + map->dso->MinVirtualAddress();
+  vaddr_in_file = dso->IpToVaddrInFile(ip, map->start_addr, map->pgoff);
   const Symbol* symbol = dso->FindSymbol(vaddr_in_file);
   if (symbol == nullptr && map->in_kernel && dso != kernel_dso_.get()) {
     // It is in a kernel module, but we can't find the kernel module file, or
